@@ -12,7 +12,15 @@ FName UDefaultActorClassifier::GetDefaultActorClassification(const AActor* Actor
 		return FName(TEXT("Person"));
 	}
 
-	switch (Actor->GetRootComponent()->GetCollisionObjectType())
+	// [SERVE-PATCH P18] An actor with no root component has no collision object type to classify by. The packaged sim crashed (SIGSEGV, a virtual call on null) when the robot's
+	// overlap stream reported one (a DynamicRoadIntersection, which owns components but no root); it is classified as nothing.
+	const USceneComponent* Root = Actor->GetRootComponent();
+	if (!Root)
+	{
+		return NAME_None;
+	}
+
+	switch (Root->GetCollisionObjectType())
 	{
 	case ECC_WorldStatic:
 		{
