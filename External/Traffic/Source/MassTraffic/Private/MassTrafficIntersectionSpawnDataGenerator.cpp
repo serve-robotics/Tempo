@@ -884,9 +884,10 @@ void UMassTrafficIntersectionSpawnDataGenerator::GenerateTrafficLightIntersectio
 			
 		else if (IntersectionDetail->Sides.Num() == 4 &&
 			(IntersectionDetail->bHasTrafficLights || bIsAllWayStop) &&
-			IntersectionDetail->IsMostlySquare() &&
 			!IntersectionDetail->HasHiddenSides() &&
-			!IntersectionDetail->HasSideWithInboundLanesFromFreeway())
+			// [SERVE-PATCH P16] Light junctions take this branch even when skewed or "freeway": our trunk filter tags every
+			// driving lane, so the freeway test sent every light junction to the 130 s side-by-side fallback.
+			(IntersectionDetail->bHasTrafficLights || (IntersectionDetail->IsMostlySquare() && !IntersectionDetail->HasSideWithInboundLanesFromFreeway())))
 		{
 			for (int32 S = 0; S < 4; S++)
 			{
@@ -902,66 +903,47 @@ void UMassTrafficIntersectionSpawnDataGenerator::GenerateTrafficLightIntersectio
 
 				if (IntersectionDetail->bHasTrafficLights)
 				{
-					TArray<FZoneGraphTrafficLaneData*> VehicleTrafficLanes_This_To_OppositeAndRight;
+					// [SERVE-PATCH P16] Two phases, one per axis (S and its opposite), all turns permissive (cars yield on
+					// conflict lanes). Each phase is green + walk, then green + don't walk long enough for a pedestrian who
+					// steps off at the last walk second to reach the far curb at 1.07 m/s (MUTCD 3.5 ft/s); the yellow is
+					// the last StandardTrafficPrepareToStopSeconds of that second period.
+					if (S >= 2)
 					{
-						IntersectionDetail->GetTrafficLanesConnectingSides(
-							S, SOpposite, ZoneGraphStorage, VehicleTrafficLanes_This_To_OppositeAndRight);
-						IntersectionDetail->GetTrafficLanesConnectingSides(
-							S, SRight, ZoneGraphStorage, VehicleTrafficLanes_This_To_OppositeAndRight);
+						continue;
 					}
-
-					TArray<FZoneGraphTrafficLaneData*> VehicleTrafficLanes_Opposite_To_OppositeAndRight;
+					TArray<FZoneGraphTrafficLaneData*> AxisLanes, OppositeLanes;
+					ThisSide.VehicleIntersectionLanes.GetKeys(AxisLanes);
+					OppositeSide.VehicleIntersectionLanes.GetKeys(OppositeLanes);
+					float CrossingLength = 0.0f;
+					for (const FMassTrafficIntersectionSide* Side : {&LeftSide, &RightSide})
 					{
-						IntersectionDetail->GetTrafficLanesConnectingSides(
-							SOpposite, S, ZoneGraphStorage, VehicleTrafficLanes_Opposite_To_OppositeAndRight);
-						IntersectionDetail->GetTrafficLanesConnectingSides(
-							SOpposite, SLeft, ZoneGraphStorage, VehicleTrafficLanes_Opposite_To_OppositeAndRight);
+						for (const int32 CrosswalkLane : Side->CrosswalkLanes)
+						{
+							float Length = 0.0f;
+							UE::ZoneGraph::Query::GetLaneLength(ZoneGraphStorage, CrosswalkLane, Length);
+							CrossingLength = FMath::Max(CrossingLength, Length);
+						}
 					}
-						
-					const int8 ThisTrafficLightIndex = IntersectionSide_To_TrafficLightIndex[S];
-					const int8 LeftTrafficLightIndex = IntersectionSide_To_TrafficLightIndex[SLeft];
-					const int8 OppositeTrafficLightIndex = IntersectionSide_To_TrafficLightIndex[SOpposite];
-					const int8 RightTrafficLightIndex = IntersectionSide_To_TrafficLightIndex[SRight];
-						
-					// Period -
-					//		Vehicles - this side to all sides
-					//		Pedestrians - none
+					for (const bool bWalk : {true, false})
 					{
-						FMassTrafficPeriod& Period = IntersectionFragment.AddPeriod(
-							UnidirectionalTrafficStraightRightLeftGoSeconds *
-							(ThisSide.bHasInboundLanesFromFreeway ? FreewayIncomingTrafficGoDurationScale : 1.0f));
-
-						TArray<FZoneGraphTrafficLaneData*> ThisSideLanes;
-						ThisSide.VehicleIntersectionLanes.GetKeys(ThisSideLanes);
-						Period.VehicleLanes.Append(ThisSideLanes);
-							
-						Period.AddTrafficLightControl(ThisTrafficLightIndex, EMassTrafficLightStateFlags::VehicleGo | EMassTrafficLightStateFlags::VehicleGoProtectedLeft);
-
-						// Remember which traffic light controls which lane, for Period::Finalize()
-						LaneToTrafficLightMap.SetTrafficLightForLanes(ThisSideLanes, ThisTrafficLightIndex);
-					}
-
-					// Period -
-					//		Vehicles - bidirectional, this side to opposite/right side, opposite to this/left side
-					//		Pedestrians - bidirectional, across left side and right side
-					{
-						FMassTrafficPeriod& Period = IntersectionFragment.AddPeriod(StandardTrafficGoSeconds);
-
-						Period.VehicleLanes.Append(VehicleTrafficLanes_This_To_OppositeAndRight);
-						Period.VehicleLanes.Append(VehicleTrafficLanes_Opposite_To_OppositeAndRight);
-
-						Period.CrosswalkLanes.Append(LeftSide.CrosswalkLanes.Array());
-						Period.CrosswalkLanes.Append(RightSide.CrosswalkLanes.Array());
-
-						Period.CrosswalkWaitingLanes.Append(LeftSide.CrosswalkWaitingLanes.Array());
-						Period.CrosswalkWaitingLanes.Append(RightSide.CrosswalkWaitingLanes.Array());
-							
-						Period.AddTrafficLightControl(ThisTrafficLightIndex, EMassTrafficLightStateFlags::VehicleGo | EMassTrafficLightStateFlags::PedestrianGo);
-						Period.AddTrafficLightControl(OppositeTrafficLightIndex, EMassTrafficLightStateFlags::VehicleGo | EMassTrafficLightStateFlags::PedestrianGo);
-
-						// Remember which traffic light controls which lane, for Period::Finalize()
-						LaneToTrafficLightMap.SetTrafficLightForLanes(VehicleTrafficLanes_This_To_OppositeAndRight, ThisTrafficLightIndex);
-						LaneToTrafficLightMap.SetTrafficLightForLanes(VehicleTrafficLanes_Opposite_To_OppositeAndRight, OppositeTrafficLightIndex);
+						FMassTrafficPeriod& Period = IntersectionFragment.AddPeriod(bWalk ? StandardCrosswalkGoSeconds :
+							// At least a full yellow plus a moment: a 0 s period would never close the axis lanes.
+							// Needs bUseHalfDurationPeriodWhenNoVehiclesOrPedestriansAreWaiting=False: nobody waits for this period, so it would be halved.
+							FMath::Max(CrossingLength / 107.0f, 2.0f * GetDefault<UMassTrafficSettings>()->StandardTrafficPrepareToStopSeconds));
+						Period.VehicleLanes.Append(AxisLanes);
+						Period.VehicleLanes.Append(OppositeLanes);
+						if (bWalk)
+						{
+							Period.CrosswalkLanes.Append(LeftSide.CrosswalkLanes.Array());
+							Period.CrosswalkLanes.Append(RightSide.CrosswalkLanes.Array());
+							Period.CrosswalkWaitingLanes.Append(LeftSide.CrosswalkWaitingLanes.Array());
+							Period.CrosswalkWaitingLanes.Append(RightSide.CrosswalkWaitingLanes.Array());
+						}
+						const EMassTrafficLightStateFlags Flags = EMassTrafficLightStateFlags::VehicleGo | (bWalk ? EMassTrafficLightStateFlags::PedestrianGo : EMassTrafficLightStateFlags::None);
+						Period.AddTrafficLightControl(IntersectionSide_To_TrafficLightIndex[S], Flags);
+						Period.AddTrafficLightControl(IntersectionSide_To_TrafficLightIndex[SOpposite], Flags);
+						LaneToTrafficLightMap.SetTrafficLightForLanes(AxisLanes, IntersectionSide_To_TrafficLightIndex[S]);
+						LaneToTrafficLightMap.SetTrafficLightForLanes(OppositeLanes, IntersectionSide_To_TrafficLightIndex[SOpposite]);
 					}
 				}
 				// Special handling for 4-way intersections with stop-signs.

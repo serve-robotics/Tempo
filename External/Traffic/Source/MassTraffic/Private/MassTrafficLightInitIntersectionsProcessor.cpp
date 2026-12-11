@@ -2,6 +2,7 @@
 
 #include "MassTrafficLightInitIntersectionsProcessor.h"
 #include "MassTrafficFragments.h"
+#include "MassTrafficControllerRegistrySubsystem.h" // [SERVE-PATCH P17]
 #include "MassTrafficDelegates.h"
 #include "MassTrafficFieldOperations.h"
 #include "MassCrowdSubsystem.h"
@@ -33,6 +34,7 @@ void UMassTrafficLightInitIntersectionsProcessor::Execute(FMassEntityManager& En
 		return;
 	}
 	FMassTrafficLightIntersectionSpawnData& TrafficLightIntersectionsSpawnData = AuxInput.GetMutable<FMassTrafficLightIntersectionSpawnData>();
+	const UMassTrafficControllerRegistrySubsystem& TrafficControllerRegistry = *EntityManager.GetWorld()->GetSubsystem<UMassTrafficControllerRegistrySubsystem>(); // [SERVE-PATCH P17]
 	
 	// Process chunks
 	int32 Offset = 0;
@@ -61,6 +63,34 @@ void UMassTrafficLightInitIntersectionsProcessor::Execute(FMassEntityManager& En
 			const FMassEntityHandle IntersectionEntityHandle = QueryContext.GetEntity(EntityIndex);
 			
 			FMassTrafficLightIntersectionFragment& TrafficIntersectionFragment = TrafficLightIntersectionFragments[EntityIndex];
+
+			// [SERVE-PATCH P17] A side keeps only its nearest light (MassTrafficIntersections.cpp). Add every other light
+			// registered for the same side as a twin with the same control in each period, so it shows the same state.
+			const TArray<FMassTrafficLightInstanceDesc>& Descs = TrafficControllerRegistry.GetTrafficLightInstanceDescs();
+			for (int32 L = TrafficIntersectionFragment.TrafficLights.Num() - 1; L >= 0; --L)
+			{
+				const FMassTrafficLight Light = TrafficIntersectionFragment.TrafficLights[L];
+				const FMassTrafficLightInstanceDesc* Own = Descs.FindByPredicate([&Light](const FMassTrafficLightInstanceDesc& D) { return D.Position == Light.Position && D.ZRotation == Light.ZRotation; });
+				for (const FMassTrafficLightInstanceDesc& D : Descs)
+				{
+					if (Own == nullptr || &D == Own || !D.ControlledIntersectionSideMidpoint.Equals(Own->ControlledIntersectionSideMidpoint, 1.0))
+					{
+						continue;
+					}
+					FMassTrafficLight Twin = Light;
+					Twin.Position = D.Position;
+					Twin.ZRotation = D.ZRotation;
+					const int32 T = TrafficIntersectionFragment.TrafficLights.Add(Twin);
+					for (FMassTrafficPeriod& Period : TrafficIntersectionFragment.Periods)
+					{
+						if (Period.TrafficLightControls.IsValidIndex(L))
+						{
+							Period.TrafficLightControls.SetNum(T + 1);
+							Period.TrafficLightControls[T] = Period.TrafficLightControls[L];
+						}
+					}
+				}
+			}
 
 			// Tell each of the traffic light controlled lanes which FMassTrafficLightIntersectionFragment is associated with it.
 			for (FMassTrafficPeriod& Period : TrafficIntersectionFragment.Periods)

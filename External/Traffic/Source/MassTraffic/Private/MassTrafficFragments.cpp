@@ -322,7 +322,8 @@ void FMassTrafficLightIntersectionFragment::UpdateTrafficLightsForCurrentPeriod(
 					PeriodTimeRemaining < CurrentPeriod.Duration / 2.0f :
 					PeriodTimeRemaining < MassTrafficSettings->StandardTrafficPrepareToStopSeconds);
 			
-			if (bIsCurrentPeriodAboutToEnd)
+			// [SERVE-PATCH P16] No yellow when this light's lanes stay open in the next period (walk -> clearance).
+			if (bIsCurrentPeriodAboutToEnd && CurrentTrafficLightControl->bWillAllVehicleLanesCloseInNextPeriodForThisTrafficLight)
 			{
 				TrafficLightStateFlags = PeriodTimeRemaining > 0.0f ? TrafficLightStateFlags | EMassTrafficLightStateFlags::VehiclePrepareToStop : TrafficLightStateFlags & ~EMassTrafficLightStateFlags::VehiclePrepareToStop;
 
