@@ -928,6 +928,7 @@ void UMassTrafficIntersectionSpawnDataGenerator::GenerateTrafficLightIntersectio
 					{
 						FMassTrafficPeriod& Period = IntersectionFragment.AddPeriod(bWalk ? StandardCrosswalkGoSeconds :
 							// At least a full yellow plus a moment: a 0 s period would never close the axis lanes.
+							// Needs bUseHalfDurationPeriodWhenNoVehiclesOrPedestriansAreWaiting=False: nobody waits for this period, so it would be halved.
 							FMath::Max(CrossingLength / 107.0f, 2.0f * GetDefault<UMassTrafficSettings>()->StandardTrafficPrepareToStopSeconds));
 						Period.VehicleLanes.Append(AxisLanes);
 						Period.VehicleLanes.Append(OppositeLanes);
