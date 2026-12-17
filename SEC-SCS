@@ -9,3 +9,20 @@
 * SCS:1.0/SC:S/NE:C/PII:Y/SI:Y
 
 .github/workflows/security*     SCS:1.0/SC:M/NE:H/PII:Y/SI:Y
+
+# Tempo: Unreal Engine simulation plugins (Vayu fork); simulator tooling only,
+# not deployed to robots or exposed to customers.
+/TempoAgents/                   SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoCore/                     SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoGeographic/               SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoMovement/                 SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoPCG/                      SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoROS/                      SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoROSBridge/                SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoSensors/                  SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/TempoWorld/                    SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/EngineMods/                    SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/ExampleClients/                SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/Scripts/                       SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/External/                      SCS:1.0/SC:N/NE:L/PII:N/SI:N
+/Dockerfile                     SCS:1.0/SC:N/NE:L/PII:N/SI:N
