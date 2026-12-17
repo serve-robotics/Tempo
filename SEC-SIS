@@ -1,0 +1,20 @@
+# Service Identification Strings (Service Identification Specification v1.0).
+# Same matching rules as CODEOWNERS: the last matching pattern wins. Every path
+# here should also have its own entry in SEC-SCS.
+
+# GitHub
+/.github/                                                                       SIS:1.0:github::
+/.github/workflows/                                                             SIS:1.0:github:workflows:
+/.github/workflows/security*                                                    SIS:1.0:github:workflows:security
+
+# Tempo: Unreal Engine simulation plugins (Vayu fork). Not yet in serve-robotics/services.
+*                                                                               SIS:1.0:tempo::
+/TempoAgents/                                                                   SIS:1.0:tempo:agents:
+/TempoCore/                                                                     SIS:1.0:tempo:core:
+/TempoGeographic/                                                               SIS:1.0:tempo:geographic:
+/TempoMovement/                                                                 SIS:1.0:tempo:movement:
+/TempoPCG/                                                                      SIS:1.0:tempo:pcg:
+/TempoROS/                                                                      SIS:1.0:tempo:ros:
+/TempoROSBridge/                                                                SIS:1.0:tempo:rosbridge:
+/TempoSensors/                                                                  SIS:1.0:tempo:sensors:
+/TempoWorld/                                                                    SIS:1.0:tempo:world:
